@@ -1,38 +1,52 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct NetYPareoApp: App {
+    @State private var app = AppState.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Group {
+                switch app.status {
+                case .loading: ProgressView()
+                case .loggedOut: LoginView()
+                case .loggedIn: RootView()
+                }
+            }
+            .animation(.smooth, value: app.status)
+            .environment(app)
+            .tint(.indigo)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, app.status == .loggedIn else { return }
+            app.reloadCache()
+            Task { await app.sync() }
+        }
+        .backgroundTask(.appRefresh(BackgroundSync.task)) {
+            await BackgroundSync.run()
         }
     }
 }
 
-enum AppTab: Hashable {
-    case planning, travail, cahier, absences, plus
-}
-
-/// Les cinq onglets de l'app Flutter. La barre d'onglets Liquid Glass se réduit au défilement.
+/// Les cinq onglets. La barre d'onglets Liquid Glass se réduit au défilement.
 struct RootView: View {
-    @State private var tab: AppTab = .planning
+    @Environment(AppState.self) private var app
 
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("Planning", systemImage: "calendar", value: AppTab.planning) { placeholder("Planning") }
-            Tab("Travail", systemImage: "checklist", value: AppTab.travail) { placeholder("Travail à faire") }
-            Tab("Cahier", systemImage: "book.closed", value: AppTab.cahier) { placeholder("Cahier de textes") }
-            Tab("Absences", systemImage: "calendar.badge.minus", value: AppTab.absences) { placeholder("Absences") }
-            Tab("Plus", systemImage: "square.grid.2x2", value: AppTab.plus) { placeholder("Plus") }
+        @Bindable var app = app
+        TabView(selection: $app.tab) {
+            Tab("Planning", systemImage: "calendar", value: AppTab.planning) { PlanningView() }
+            Tab("Travail", systemImage: "checklist", value: AppTab.travail) { TravailView() }
+            Tab("Cahier", systemImage: "book.closed", value: AppTab.cahier) { CahierView() }
+            Tab("Absences", systemImage: "calendar.badge.minus", value: AppTab.absences) { AbsencesView() }
+            Tab("Plus", systemImage: "square.grid.2x2", value: AppTab.plus) { PlusView() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-    }
-
-    // Écrans à porter depuis l'app Flutter (lib/ui/).
-    private func placeholder(_ title: String) -> some View {
-        NavigationStack {
-            ContentUnavailableView(title, systemImage: "hammer", description: Text("Bientôt"))
-                .navigationTitle(title)
-        }
     }
 }

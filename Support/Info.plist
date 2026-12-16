@@ -10,5 +10,15 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>planning-sync</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Copier ton emploi du temps dans un calendrier « NetYParéo+ » et le tenir à jour.</string>
 </dict>
 </plist>
