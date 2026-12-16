@@ -55,7 +55,7 @@ final class AppState {
     }
 
     private func restore() {
-        if isDemo { return enterDemo() }
+        if isDemo { return startDemo() }
         guard server != nil, Keychain.get(Keys.username) != nil, let saved = PlanningStore.profile else {
             status = .loggedOut
             return
@@ -73,13 +73,6 @@ final class AppState {
 
     /// Renvoie un défi de double authentification si le site en demande un, sinon nil (connexion réussie).
     func login(server: NetypareoServer, username: String, password: String) async throws -> OtpChallenge? {
-        // Identifiants de démonstration, donnés à la relecture d'Apple : ils ouvrent le mode démo.
-        if server.origin == "https://example.com" && username == "user" && password == "userpass" {
-            self.server = server
-            PlanningStore.server = server
-            enterDemo()
-            return nil
-        }
         await client.setServer(server)
         let result = try await client.login(username: username, password: password)
         self.server = server
@@ -103,7 +96,7 @@ final class AppState {
         return nil
     }
 
-    private func enterDemo() {
+    func startDemo() {
         isDemo = true
         UserDefaults.standard.set(true, forKey: Keys.demo)
         profile = DemoData.profile

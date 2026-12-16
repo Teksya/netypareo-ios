@@ -127,8 +127,7 @@ struct LoginView: View {
                 .foregroundStyle(.secondary)
             }
             primaryButton("Se connecter") { Task { await submit() } }
-                .disabled(serverText.trimmingCharacters(in: .whitespaces).isEmpty
-                    || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                .disabled(username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
         }
         .disabled(busy)
     }
@@ -136,6 +135,8 @@ struct LoginView: View {
     private func submit() async {
         let user = username.trimmingCharacters(in: .whitespaces)
         guard !busy, !user.isEmpty, !password.isEmpty else { return }
+        // Identifiants de démonstration (donnés à la relecture d'Apple) : mode démo, quelle que soit l'adresse.
+        if user == "user" && password == "userpass" { return app.startDemo() }
         guard let server = NetypareoServer(serverText) else {
             errorText = "Adresse NetYParéo invalide. Copie celle de ton navigateur, par exemple netypareo.mon-cfa.fr."
             focus = .server

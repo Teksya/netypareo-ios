@@ -17,7 +17,7 @@ Support/                 Info.plist et préparation de la CI
 ## Décisions
 
 - **Tout CFA** : à la connexion, on saisit l'adresse de son portail NetYParéo (`NetypareoServer`). Rien n'est lié au CFAI LDA dans le code.
-- **Mode démo** : l'adresse `https://example.com` avec l'identifiant `user` et le mot de passe `userpass` ouvre l'app avec des données fictives (`DemoData`), sans réseau. Ce sont les identifiants donnés à la relecture d'Apple.
+- **Mode démo** : l'identifiant `user` et le mot de passe `userpass`, avec n'importe quelle adresse ou sans adresse, ouvrent l'app avec des données fictives (`DemoData`), sans réseau. Ce sont les identifiants donnés à la relecture d'Apple.
 - **iOS 26 minimum** : c'est la version qui apporte Liquid Glass. On passera à iOS 27 quand son SDK sera disponible.
 - **Heure de Paris** : les dates du site n'ont pas de fuseau. Elles sont lues à l'heure de Paris (`Calendar.paris`), quel que soit le fuseau du téléphone.
 - **SwiftSoup** est la seule dépendance externe. Il remplace le paquet `html` de Dart. Attention : son `select` inclut l'élément de départ. Les aides `one` et `all` l'écartent.
