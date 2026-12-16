@@ -56,3 +56,7 @@ Il faut d'abord :
 ## Licence
 
 [MIT](LICENSE), copyright Olivier Dutoit et contributeurs.
+
+## Confidentialité
+
+L'app ne collecte rien et n'a pas de serveur : voir [CONFIDENTIALITE.md](CONFIDENTIALITE.md).
