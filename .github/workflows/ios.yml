@@ -1,0 +1,53 @@
+# Teste NetypareoKit sous Linux, puis compile l'app sur un Mac de GitHub, sans signature :
+# l'IPA se télécharge dans les artefacts et s'installe avec AltStore ou Sideloadly.
+name: iOS
+
+on:
+  push:
+    paths-ignore: ['README.md', 'docs/**']
+  workflow_dispatch:
+
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Packages/NetypareoKit
+
+  build:
+    needs: kit
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode, icône et projet
+        run: bash Support/ci-prepare.sh
+
+      - name: Compiler
+        run: |
+          set -o pipefail
+          xcodebuild -project NetYPareo.xcodeproj -scheme NetYPareo -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build/xcodebuild.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/DerivedData/Build/Products/Release-iphoneos/NetYPareo.app
+
+      - name: Fabriquer l'IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/NetYPareo.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../NetYPareo.ipa Payload)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetYPareo-ipa
+          path: build/NetYPareo.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log

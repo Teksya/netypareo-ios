@@ -1,0 +1,35 @@
+# Projet Xcode généré par XcodeGen : `xcodegen generate` crée NetYPareo.xcodeproj (ignoré par git).
+name: NetYPareo
+options:
+  deploymentTarget:
+    # Liquid Glass arrive avec iOS 26. Passer à 27 quand son SDK sera sur les Mac de GitHub.
+    iOS: "26.0"
+  developmentLanguage: fr
+packages:
+  NetypareoKit:
+    path: Packages/NetypareoKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  NetYPareo:
+    type: application
+    platform: iOS
+    sources:
+      - Sources/NetYPareo
+      - path: build/Assets.xcassets
+        buildPhase: resources
+        optional: true
+    dependencies:
+      - package: NetypareoKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.babouins.netypareo
+        # Pas d'accent ni de « + » : refusés pour une app signée avec un compte Apple gratuit.
+        PRODUCT_NAME: NetYPareo
+        INFOPLIST_FILE: Support/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
