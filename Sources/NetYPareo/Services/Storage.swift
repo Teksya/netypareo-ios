@@ -14,6 +14,7 @@ enum Keys {
     static let alertsAsked = "alertsAsked"
     static let planningLayout = "planningLayout"
     static let server = "server"
+    static let demo = "demo"
 }
 
 /// Identifiants et lien iCal (secret : il donne le planning sans mot de passe) dans le trousseau.

@@ -18,6 +18,9 @@ final class AppState {
     /// L'instance NetYParéo du CFA, saisie à la connexion.
     private(set) var server = PlanningStore.server
     var profile: Profile?
+    /// Mode démo : données fictives, aucun appel réseau (découverte de l'app, relecture d'Apple).
+    private(set) var isDemo = UserDefaults.standard.bool(forKey: Keys.demo)
+    private var demoDone: Set<Int> = []
     var seances: [Seance] = []
     var lastSync: Date?
     var syncing = false
@@ -52,6 +55,7 @@ final class AppState {
     }
 
     private func restore() {
+        if isDemo { return enterDemo() }
         guard server != nil, Keychain.get(Keys.username) != nil, let saved = PlanningStore.profile else {
             status = .loggedOut
             return
@@ -69,6 +73,13 @@ final class AppState {
 
     /// Renvoie un défi de double authentification si le site en demande un, sinon nil (connexion réussie).
     func login(server: NetypareoServer, username: String, password: String) async throws -> OtpChallenge? {
+        // Identifiants de démonstration, donnés à la relecture d'Apple : ils ouvrent le mode démo.
+        if server.origin == "https://example.com" && username == "user" && password == "userpass" {
+            self.server = server
+            PlanningStore.server = server
+            enterDemo()
+            return nil
+        }
         await client.setServer(server)
         let result = try await client.login(username: username, password: password)
         self.server = server
@@ -92,6 +103,15 @@ final class AppState {
         return nil
     }
 
+    private func enterDemo() {
+        isDemo = true
+        UserDefaults.standard.set(true, forKey: Keys.demo)
+        profile = DemoData.profile
+        seances = DemoData.seances(around: Date())
+        lastSync = Date()
+        status = .loggedIn
+    }
+
     nonisolated private static func relogin() async -> Bool {
         guard let user = Keychain.get(Keys.username), let password = Keychain.get(Keys.password) else { return false }
         // Un autre client suffit : les cookies de session sont partagés (HTTPCookieStorage.shared).
@@ -103,7 +123,9 @@ final class AppState {
         keepAlive?.cancel()
         BackgroundSync.cancel()
         CalendarMirror.disable()
-        await client.logout()
+        if !isDemo { await client.logout() }
+        isDemo = false
+        demoDone = []
         Keychain.deleteAll()
         await pages.clear()
         if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
@@ -175,6 +197,7 @@ final class AppState {
     // MARK: - Emploi du temps (flux iCal, sans session une fois l'adresse connue)
 
     func sync(force: Bool = false) async {
+        if isDemo { return }
         if syncing { return }
         if !force, let lastSync, Date().timeIntervalSince(lastSync) < 60 { return }
         guard let profile else { return }
@@ -202,6 +225,7 @@ final class AppState {
 
     /// Relit le planning enregistré, qui a pu être mis à jour par la tâche de fond.
     func reloadCache() {
+        if isDemo { return }
         seances = PlanningStore.read() ?? seances
         lastSync = PlanningStore.lastSync ?? lastSync
     }
@@ -243,9 +267,15 @@ final class AppState {
         }
     }
 
+    /// Flux d'une seule valeur, pour le mode démo.
+    private func demo<T: Sendable>(_ value: T) -> AsyncThrowingStream<T, Error> {
+        AsyncThrowingStream { $0.yield(value); $0.finish() }
+    }
+
     private var codeApprenant: Int { profile?.codeApprenant ?? 0 }
 
     func seanceDetail(_ codeSeance: Int) -> AsyncThrowingStream<SeanceDetail, Error> {
+        if isDemo { return demo(DemoData.seanceDetail(code: codeSeance, now: Date())) }
         let path = "/planning/seance/\(codeSeance)/7500/\(codeApprenant)"
         return cached("seance-\(codeSeance)", fetch: { [client] in try await client.getText(path) }, parse: parseSeanceDetail)
     }
@@ -253,7 +283,7 @@ final class AppState {
     /// Télécharge en arrière-plan le détail des cours d'un jour (une fois par ouverture de l'app) :
     /// leur fiche s'ouvre ensuite directement complète.
     func prefetchSeanceDetails(_ day: Date) async {
-        guard profile != nil else { return }
+        guard profile != nil, !isDemo else { return }
         for code in seances(on: day).compactMap(\.codeSeance) where !prefetched.contains(code) {
             prefetched.insert(code)
             do {
@@ -266,20 +296,24 @@ final class AppState {
     }
 
     func absences() -> AsyncThrowingStream<[Absence], Error> {
-        cached("absences", fetch: { [client] in try await client.getText("/apprenant/assiduite/") }, parse: parseAbsences)
+        if isDemo { return demo(DemoData.absences(now: Date())) }
+        return cached("absences", fetch: { [client] in try await client.getText("/apprenant/assiduite/") }, parse: parseAbsences)
     }
 
     func cahierDeTextes() -> AsyncThrowingStream<[CahierEntry], Error> {
-        cached("cahier", fetch: { [client] in try await client.getText("/pedagogie/apprenant/bilan/consultation-libre-cdt/") },
+        if isDemo { return demo(DemoData.cahier(now: Date())) }
+        return cached("cahier", fetch: { [client] in try await client.getText("/pedagogie/apprenant/bilan/consultation-libre-cdt/") },
                parse: parseCahierDeTextes)
     }
 
     func travailAFaire() -> AsyncThrowingStream<[TravailAFaire], Error> {
-        cached("travail", fetch: { [client] in try await client.getText("/travail-a-faire/") }, parse: parseTravailAFaire)
+        if isDemo { return demo(DemoData.travail(now: Date(), done: demoDone)) }
+        return cached("travail", fetch: { [client] in try await client.getText("/travail-a-faire/") }, parse: parseTravailAFaire)
     }
 
     /// Écrit sur NetYParéo : le travail passe en « fait » (annulable).
     func declarerFait(_ taf: TravailAFaire) async throws {
+        if isDemo { demoDone.insert(taf.code); return }
         _ = try await client.postText("/travail-a-faire/declarer-fait/", [
             "codeNetTravailAFaire": "\(taf.code)",
             "codeApprenant": "\(codeApprenant)",
@@ -287,6 +321,7 @@ final class AppState {
     }
 
     func annulerFait(_ taf: TravailAFaire) async throws {
+        if isDemo { demoDone.remove(taf.code); return }
         _ = try await client.postText("/travail-a-faire/supprimer-travail/", [
             "codeNetTravailFaitPar": taf.codeTravailFait.map(String.init) ?? "",
         ])
@@ -295,6 +330,7 @@ final class AppState {
     /// Contenu d'un dossier de l'espace Documents ; `folder` nil pour la racine.
     /// La racine demande d'abord la page de l'explorateur pour ses paramètres signés.
     func documents(_ folder: DocEntry? = nil) -> AsyncThrowingStream<[DocEntry], Error> {
+        if isDemo { return demo(DemoData.documents(folder: folder?.path)) }
         let fsParams = folder?.fsParams, path = folder?.path
         return cached("docs-\(path ?? "racine")", fetch: { [client] in
             guard let home = parseDocumentsHome(try await client.getText("/apprenant/documents/")) else {
@@ -311,12 +347,14 @@ final class AppState {
 
     /// Calendrier de formation : jours au centre, en entreprise ou indisponibles, sur l'année.
     func alternance() -> AsyncThrowingStream<Alternance, Error> {
+        if isDemo { return demo(DemoData.alternance(now: Date())) }
         let path = "/apprenant/calendrier/\(codeApprenant)/"
         return cached("alternance", fetch: { [client] in try await client.getText(path) }, parse: parseAlternance)
     }
 
     /// Documents de liaison des 365 derniers jours.
     func docsLiaison() -> AsyncThrowingStream<[DocLiaison], Error> {
+        if isDemo { return demo(DemoData.liaisons(now: Date())) }
         let now = Date()
         let from = now.adding(days: -365).fr("dd/MM/yyyy"), to = now.adding(days: 1).fr("dd/MM/yyyy")
         return cached("liaison", fetch: { [client] in
@@ -331,12 +369,17 @@ final class AppState {
     }
 
     func docLiaisonDetail(_ code: Int) -> AsyncThrowingStream<LiaisonDetail, Error> {
-        cached("liaison-\(code)", fetch: { [client] in try await client.getText("/pedagogie/documents-liaison/detail/\(code)") },
+        if isDemo {
+            let detail = DemoData.liaisonDetail(code: code)
+            return demo(LiaisonDetail(text: detail.text, documents: detail.documents))
+        }
+        return cached("liaison-\(code)", fetch: { [client] in try await client.getText("/pedagogie/documents-liaison/detail/\(code)") },
                parse: { html in let d = try parseDocLiaisonDetail(html); return LiaisonDetail(text: d.text, documents: d.documents) })
     }
 
     /// Télécharge une pièce jointe ; à ouvrir avec Quick Look.
     func download(_ link: DocumentLink) async throws -> URL {
+        if link.path.hasPrefix("demo://") { return try DemoFile.make(name: link.name) }
         try await client.download(path: link.path, fileName: link.name)
     }
 
