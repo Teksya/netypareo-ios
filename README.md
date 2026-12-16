@@ -37,6 +37,21 @@ xcodegen generate
 
 Sur GitHub Actions, l'IPA non signée se télécharge dans les artefacts du workflow `iOS`. Elle s'installe avec AltStore ou Sideloadly, comme l'app Flutter.
 
+## TestFlight
+
+Le workflow `TestFlight` signe l'app avec le compte Apple Developer et l'envoie sur App Store Connect. Il reprend celui de fonte-ios.
+
+1. Dans `project.yml`, monte `MARKETING_VERSION`. Écris ensuite les nouveautés de cette version dans `Resources/changelog.json`. Sans ces nouveautés, l'envoi s'arrête.
+2. Pousse un tag :
+
+   ```bash
+   git tag testflight-<n> && git push origin testflight-<n>
+   ```
+
+Il faut d'abord :
+- ajouter les secrets du dépôt : `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` et `APPLE_TEAM_ID` (les mêmes que pour fonte-ios) ;
+- créer l'app dans App Store Connect, avec l'identifiant `fr.babouins.netypareo`.
+
 ## Licence
 
 [MIT](LICENSE), copyright Olivier Dutoit et contributeurs.

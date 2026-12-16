@@ -1,0 +1,11 @@
+[
+  {
+    "version": "0.4.0",
+    "items": [
+      "Première version native pour iPhone, avec le design Liquid Glass d'iOS 26.",
+      "Planning en quatre dispositions (jour, 3 jours, semaine, liste), fiche de chaque cours et cahier de textes.",
+      "Travail à faire avec le bouton Fait, absences, documents, documents de liaison et calendrier d'alternance.",
+      "Alertes de changement de cours et copie du planning dans l'app Calendrier."
+    ]
+  }
+]
