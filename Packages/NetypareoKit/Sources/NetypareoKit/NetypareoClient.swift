@@ -4,9 +4,6 @@ import FoundationNetworking
 #endif
 import SwiftSoup
 
-public let netypareoHost = "https://netypareo.citedesentreprises.org"
-public let netypareoBase = netypareoHost + "/netypareo/index.php"
-
 /// Erreur à montrer telle quelle à l'utilisateur.
 public struct NetypareoError: LocalizedError, Sendable {
     public var message: String
@@ -43,11 +40,14 @@ public actor NetypareoClient {
     private let session: URLSession
     private let noRedirect: URLSession
     private let cookies: HTTPCookieStorage
+    /// Nil tant que l'utilisateur n'a pas saisi l'adresse de son NetYParéo.
+    private var server: NetypareoServer?
 
     /// Appelé quand la session a expiré : doit se reconnecter et renvoyer true si c'est réussi.
     private var onSessionExpired: (@Sendable () async -> Bool)?
 
-    public init(cookies: HTTPCookieStorage = .shared) {
+    public init(server: NetypareoServer? = nil, cookies: HTTPCookieStorage = .shared) {
+        self.server = server
         let config = URLSessionConfiguration.default
         config.httpCookieStorage = cookies
         config.httpCookieAcceptPolicy = .always
@@ -56,6 +56,12 @@ public actor NetypareoClient {
         self.cookies = cookies
         session = URLSession(configuration: config)
         noRedirect = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }
+
+    /// Change d'instance : les cookies de l'ancienne ne servent plus.
+    public func setServer(_ server: NetypareoServer) {
+        if server != self.server { clearCookies() }
+        self.server = server
     }
 
     public func setSessionExpiredHandler(_ handler: @escaping @Sendable () async -> Bool) {
@@ -95,11 +101,11 @@ public actor NetypareoClient {
     private func followLogin(_ response: Page) async throws -> LoginResult {
         let location = response.location ?? ""
         if location.contains("/login/") {
-            let page = try await rawGet(location.replacingOccurrences(of: "/netypareo/index.php", with: ""))
+            let page = try await rawGet(location)
             let error = cleanText(try SwiftSoup.parse(page.text).one(".alert, .error, [class*=erreur], [class*=error]")?.textContent)
             throw NetypareoError(error.isEmpty ? "Identifiant ou mot de passe incorrect." : error, isAuth: true)
         }
-        let next = location.isEmpty ? response : try await rawGet(location.replacingOccurrences(of: "/netypareo/index.php", with: ""))
+        let next = location.isEmpty ? response : try await rawGet(location)
         if let otp = try parseOtp(next.text) { return .needsOtp(otp) }
         let home = try await rawGet("/apprenant/accueil")
         if let otp = try parseOtp(home.text) { return .needsOtp(otp) }
@@ -124,7 +130,7 @@ public actor NetypareoClient {
             }
         }
         return OtpChallenge(
-            action: form.attribute("action") ?? "/netypareo/index.php/authentication/",
+            action: form.attribute("action") ?? "/authentication/",
             fields: fields,
             codeField: codeField ?? "code",
             message: cleanText(doc.one("#js-twofa-region")?.textContent)
@@ -141,7 +147,8 @@ public actor NetypareoClient {
     }
 
     private func clearCookies() {
-        for cookie in cookies.cookies(for: URL(string: netypareoHost)!) ?? [] { cookies.deleteCookie(cookie) }
+        guard let origin = server.flatMap({ URL(string: $0.origin) }) else { return }
+        for cookie in cookies.cookies(for: origin) ?? [] { cookies.deleteCookie(cookie) }
     }
 
     // MARK: - Requêtes avec reconnexion automatique
@@ -163,12 +170,11 @@ public actor NetypareoClient {
     /// Télécharge une pièce jointe (`/netypareo/index.php/document/telecharger/{token}/`) dans le dossier temporaire.
     /// Si le serveur renvoie une page HTML au lieu du fichier, la session a expiré : on se reconnecte une fois.
     public func download(path: String, fileName: String) async throws -> URL {
-        let url = path.hasPrefix("http") ? path : netypareoHost + path
-        var (data, response) = try await fetch(url)
+        var (data, response) = try await fetch(path)
         if isHtml(response) {
             if try await sessionAlive() { throw NetypareoError("Pièce jointe introuvable sur NetYParéo.") }
             guard await onSessionExpired?() == true else { throw NetypareoError("Session expirée. Reconnecte-toi.", isAuth: true) }
-            (data, response) = try await fetch(url)
+            (data, response) = try await fetch(path)
             if isHtml(response) { throw NetypareoError("Pièce jointe introuvable sur NetYParéo.") }
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pieces-jointes", isDirectory: true)
@@ -197,7 +203,7 @@ public actor NetypareoClient {
         return page.status == 200 && page.text.contains("success")
     }
 
-    private func isLoginPage(_ html: String) -> Bool { html.contains("/netypareo/index.php/authentication/") }
+    private func isLoginPage(_ html: String) -> Bool { html.contains((server?.basePath ?? "") + "/authentication/") }
 
     // MARK: - HTTP
 
@@ -208,9 +214,10 @@ public actor NetypareoClient {
     }
 
     private func url(_ path: String) throws -> URL {
-        guard let url = URL(string: path.hasPrefix("http") ? path : netypareoBase + path) else {
-            throw NetypareoError("Adresse NetYParéo invalide.")
-        }
+        // Le flux iCal est une adresse complète : il se lit même sans instance choisie.
+        if path.hasPrefix("http"), let url = URL(string: path) { return url }
+        guard let server else { throw NetypareoError("Indique d'abord l'adresse de ton NetYParéo.") }
+        guard let url = server.url(path) else { throw NetypareoError("Adresse NetYParéo invalide.") }
         return url
     }
 
@@ -236,8 +243,8 @@ public actor NetypareoClient {
         return Page(text: decode(data, http), status: http.statusCode, location: http.value(forHTTPHeaderField: "Location"))
     }
 
-    private func fetch(_ url: String) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: URLRequest(url: try self.url(url)))
+    private func fetch(_ path: String) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.data(for: URLRequest(url: try url(path)))
         guard let http = response as? HTTPURLResponse else { throw NetypareoError("Réponse NetYParéo illisible.") }
         return (data, http)
     }

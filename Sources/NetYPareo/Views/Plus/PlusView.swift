@@ -131,6 +131,9 @@ struct PlusView: View {
 
     private var accountSection: some View {
         Section("Compte") {
+            if let server = app.server {
+                rowLabel("NetYParéo", detail: server.displayName, icon: "globe")
+            }
             if let formation = app.profile?.formation, !formation.isEmpty {
                 rowLabel("Formation", detail: formation, icon: "graduationcap")
             }

@@ -15,6 +15,8 @@ final class AppState {
     enum Status { case loading, loggedOut, loggedIn }
 
     var status = Status.loading
+    /// L'instance NetYParéo du CFA, saisie à la connexion.
+    private(set) var server = PlanningStore.server
     var profile: Profile?
     var seances: [Seance] = []
     var lastSync: Date?
@@ -44,12 +46,13 @@ final class AppState {
     private init() {
         Task {
             await client.setSessionExpiredHandler { await AppState.relogin() }
+            if let server { await client.setServer(server) }
             restore()
         }
     }
 
     private func restore() {
-        guard Keychain.get(Keys.username) != nil, let saved = PlanningStore.profile else {
+        guard server != nil, Keychain.get(Keys.username) != nil, let saved = PlanningStore.profile else {
             status = .loggedOut
             return
         }
@@ -65,8 +68,11 @@ final class AppState {
     // MARK: - Connexion
 
     /// Renvoie un défi de double authentification si le site en demande un, sinon nil (connexion réussie).
-    func login(username: String, password: String) async throws -> OtpChallenge? {
+    func login(server: NetypareoServer, username: String, password: String) async throws -> OtpChallenge? {
+        await client.setServer(server)
         let result = try await client.login(username: username, password: password)
+        self.server = server
+        PlanningStore.server = server
         Keychain.set(Keys.username, username)
         Keychain.set(Keys.password, password)
         return try await afterLogin(result)
@@ -89,7 +95,7 @@ final class AppState {
     nonisolated private static func relogin() async -> Bool {
         guard let user = Keychain.get(Keys.username), let password = Keychain.get(Keys.password) else { return false }
         // Un autre client suffit : les cookies de session sont partagés (HTTPCookieStorage.shared).
-        guard case .success = try? await NetypareoClient().login(username: user, password: password) else { return false }
+        guard case .success = try? await NetypareoClient(server: PlanningStore.server).login(username: user, password: password) else { return false }
         return true
     }
 
@@ -101,6 +107,7 @@ final class AppState {
         Keychain.deleteAll()
         await pages.clear()
         if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        PlanningStore.server = server
         profile = nil
         seances = []
         lastSync = nil

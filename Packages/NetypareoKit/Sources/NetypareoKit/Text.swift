@@ -1,7 +1,7 @@
 import Foundation
 
 public extension Calendar {
-    /// NetYParéo est à Saint-Étienne : ses dates sans fuseau sont à l'heure de Paris,
+    /// Les CFA qui utilisent NetYParéo sont en métropole : ses dates sans fuseau sont à l'heure de Paris,
     /// quel que soit le fuseau du téléphone (ou de la machine qui lance les tests).
     static let paris: Calendar = {
         var calendar = Calendar(identifier: .gregorian)

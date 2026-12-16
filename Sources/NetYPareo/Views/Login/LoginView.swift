@@ -4,6 +4,8 @@ import NetypareoKit
 /// Connexion à NetYParéo, puis code de double authentification si le site en demande un.
 struct LoginView: View {
     @Environment(AppState.self) private var app
+    /// L'adresse du portail du CFA : l'app marche avec n'importe quelle instance NetYParéo.
+    @State private var serverText = ""
     @State private var username = ""
     @State private var password = ""
     @State private var showPassword = false
@@ -14,7 +16,7 @@ struct LoginView: View {
     @State private var errorText: String?
     @FocusState private var focus: Field?
 
-    private enum Field { case username, password, code }
+    private enum Field { case server, username, password, code }
 
     var body: some View {
         ScrollView {
@@ -46,6 +48,12 @@ struct LoginView: View {
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+        .onAppear {
+            // Après une déconnexion, l'adresse déjà utilisée est reproposée.
+            if serverText.isEmpty, let server = app.server {
+                serverText = server.basePath == "/netypareo/index.php" ? server.displayName : server.origin + server.basePath
+            }
+        }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .background {
@@ -73,6 +81,22 @@ struct LoginView: View {
 
     private var credentials: some View {
         VStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                field(icon: "globe") {
+                    TextField("Adresse NetYParéo", text: $serverText, prompt: Text("netypareo.mon-cfa.fr"))
+                        .textContentType(.URL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.next)
+                        .focused($focus, equals: .server)
+                        .onSubmit { focus = .username }
+                }
+                Text("L'adresse du portail de ton CFA, telle qu'elle s'affiche dans ton navigateur.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+            }
             field(icon: "person") {
                 TextField("Identifiant", text: $username)
                     .textContentType(.username)
@@ -103,7 +127,8 @@ struct LoginView: View {
                 .foregroundStyle(.secondary)
             }
             primaryButton("Se connecter") { Task { await submit() } }
-                .disabled(username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                .disabled(serverText.trimmingCharacters(in: .whitespaces).isEmpty
+                    || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
         }
         .disabled(busy)
     }
@@ -111,13 +136,18 @@ struct LoginView: View {
     private func submit() async {
         let user = username.trimmingCharacters(in: .whitespaces)
         guard !busy, !user.isEmpty, !password.isEmpty else { return }
+        guard let server = NetypareoServer(serverText) else {
+            errorText = "Adresse NetYParéo invalide. Copie celle de ton navigateur, par exemple netypareo.mon-cfa.fr."
+            focus = .server
+            return
+        }
         focus = nil
         busy = true
         errorText = nil
         defer { busy = false }
         do {
             // Connexion réussie : AppState passe seul à l'écran principal.
-            challenge = try await app.login(username: user, password: password)
+            challenge = try await app.login(server: server, username: user, password: password)
             if challenge != nil { focus = .code }
         } catch {
             errorText = AppState.message(for: error)

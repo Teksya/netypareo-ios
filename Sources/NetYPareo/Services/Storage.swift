@@ -13,6 +13,7 @@ enum Keys {
     static let alerts = "alerts"
     static let alertsAsked = "alertsAsked"
     static let planningLayout = "planningLayout"
+    static let server = "server"
 }
 
 /// Identifiants et lien iCal (secret : il donne le planning sans mot de passe) dans le trousseau.
@@ -67,6 +68,16 @@ enum PlanningStore {
         UserDefaults.standard.set(try JSONEncoder().encode(fresh), forKey: Keys.seances)
         UserDefaults.standard.set(now, forKey: Keys.lastSync)
         return previous.map { diffSeances($0, fresh, now: now) } ?? []
+    }
+
+    /// L'instance NetYParéo choisie à la connexion. Gardée après la déconnexion, pour la reproposer.
+    static var server: NetypareoServer? {
+        get {
+            UserDefaults.standard.data(forKey: Keys.server).flatMap { try? JSONDecoder().decode(NetypareoServer.self, from: $0) }
+        }
+        set {
+            UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.server)
+        }
     }
 
     static var profile: Profile? {
