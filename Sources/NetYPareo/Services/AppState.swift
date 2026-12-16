@@ -373,7 +373,7 @@ final class AppState {
     /// Télécharge une pièce jointe ; à ouvrir avec Quick Look.
     func download(_ link: DocumentLink) async throws -> URL {
         if link.path.hasPrefix("demo://") { return try DemoFile.make(name: link.name) }
-        try await client.download(path: link.path, fileName: link.name)
+        return try await client.download(path: link.path, fileName: link.name)
     }
 
     static func message(for error: Error) -> String {
