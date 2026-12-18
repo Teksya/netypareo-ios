@@ -78,11 +78,15 @@ struct PlanningView: View {
 
     var body: some View {
         NavigationStack {
-            content
+            // Bande des jours au-dessus des pages, pas en safeAreaInset : les pages (défilement vertical
+            // dans un défilement horizontal) ne reçoivent pas cette marge, et le premier cours passait dessous.
+            VStack(spacing: 0) {
+                topInset
+                content
+            }
                 .navigationTitle(title)
                 .navigationSubtitle(subtitle)
                 .toolbarTitleDisplayMode(.inlineLarge)
-                .safeAreaInset(edge: .top, spacing: 0) { topInset }
                 .toolbar { toolbar }
                 .sheet(item: $opened) { item in
                     SeanceSheet(seance: item.seance)

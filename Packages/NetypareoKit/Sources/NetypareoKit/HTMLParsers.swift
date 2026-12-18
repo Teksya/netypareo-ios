@@ -292,3 +292,54 @@ public func parseAlternance(_ html: String) throws -> Alternance {
     let period = doc.body()?.textContent.firstMatch("Calendrier du \\d{2}/\\d{2}/\\d{4} au \\d{2}/\\d{2}/\\d{4}")?[0]
     return Alternance(days: days, period: period ?? "")
 }
+
+/// Relevé de notes de l'année (`/evaluation/releve-notes/liste-devoirs-inscription-par-matiere/{inscription}/-1/`) :
+/// un bloc par matière, avec le tableau des devoirs puis celui des moyennes.
+public func parseReleveNotes(_ html: String) throws -> [GradeSubject] {
+    let doc = try SwiftSoup.parse(html)
+    return doc.all(".liste-devoirs-par-matiere").map { block in
+        let grades: [Grade] = block.all("table.table-striped-decorator tbody tr").compactMap { row -> Grade? in
+            let cells = row.all("td")
+            guard cells.count >= 5 else { return nil }
+            let date = cells[0].textContent.firstMatch("(\\d{2})/(\\d{2})/(\\d{4})").flatMap { m in
+                Int(m[3] ?? "").flatMap { year in parisDate(year, Int(m[2] ?? "") ?? 1, Int(m[1] ?? "") ?? 1) }
+            }
+            return Grade(
+                date: date,
+                teacher: cleanText(cells[0].one("[data-tooltip-content]")?.attribute("data-tooltip-content")),
+                // « 2- Evaluation écrite » : le numéro de type n'apporte rien.
+                type: cleanText(cells[1].textContent).replacingMatches("^\\d+\\s*-\\s*", with: ""),
+                theme: cleanText(cells[2].textContent),
+                coefficient: cleanText(cells[3].textContent),
+                value: cleanText(cells[4].textContent)
+            )
+        }
+        var averages: [String: String] = [:]
+        for row in block.all("table.table-info-decorator tr") {
+            let cells = row.all("td").map { cleanText($0.textContent) }
+            if cells.count >= 2 { averages[cells[0]] = cells[1] }
+        }
+        return GradeSubject(
+            name: cleanText(block.one(".category-header-title")?.textContent),
+            grades: grades,
+            average: averages["Moyenne de l'apprenant"] ?? "",
+            groupAverage: averages["Moyenne du groupe"] ?? "",
+            minAverage: averages["Moyenne minimale"] ?? "",
+            maxAverage: averages["Moyenne maximale"] ?? ""
+        )
+    }
+}
+
+/// Périodes d'évaluation de la page du relevé (`/evaluation/releve-notes/apprenant/`) : elles sont dans un script,
+/// `var listeMatieresParPeriode = [{"codePeriodeEvaluation":…,"nomPeriodeEvaluation":"1er Semestre",…}, …];`.
+public func parseGradePeriods(_ html: String) -> [GradePeriod] {
+    guard let json = html.firstMatch("listeMatieresParPeriode\\s*=\\s*(\\[.*?\\]);\\s*$",
+                                     options: [.dotMatchesLineSeparators, .anchorsMatchLines])?[1],
+          let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]
+    else { return [] }
+    return list.compactMap { item in
+        guard let code = (item["codePeriodeEvaluation"] as? NSNumber)?.intValue,
+              let name = item["nomPeriodeEvaluation"] as? String else { return nil }
+        return GradePeriod(code: code, name: name)
+    }
+}

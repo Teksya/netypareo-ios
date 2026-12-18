@@ -304,6 +304,23 @@ final class AppState {
         return cached("travail", fetch: { [client] in try await client.getText("/travail-a-faire/") }, parse: parseTravailAFaire)
     }
 
+    /// Périodes d'évaluation (semestres et année scolaire), lues sur la page du relevé.
+    func gradePeriods() -> AsyncThrowingStream<[GradePeriod], Error> {
+        if isDemo { return demo(DemoData.gradePeriods) }
+        return cached("notes-periodes", fetch: { [client] in try await client.getText("/evaluation/releve-notes/apprenant/") },
+                      parse: parseGradePeriods)
+    }
+
+    /// Relevé de notes d'une période ; -1 pour l'année scolaire.
+    func notes(period: Int) -> AsyncThrowingStream<[GradeSubject], Error> {
+        if isDemo { return demo(DemoData.notes(now: Date(), period: period)) }
+        let inscription = profile?.codeInscription
+        return cached("notes-\(period)", fetch: { [client] in
+            guard let inscription else { throw NetypareoError("Inscription introuvable : déconnecte-toi puis reconnecte-toi.") }
+            return try await client.getText("/evaluation/releve-notes/liste-devoirs-inscription-par-matiere/\(inscription)/\(period)/")
+        }, parse: parseReleveNotes)
+    }
+
     /// Écrit sur NetYParéo : le travail passe en « fait » (annulable).
     func declarerFait(_ taf: TravailAFaire) async throws {
         if isDemo { demoDone.insert(taf.code); return }

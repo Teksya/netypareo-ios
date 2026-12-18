@@ -19,7 +19,6 @@ struct PlusView: View {
                 profileSection
                 settingsSection
                 formationSection
-                upcomingSection
                 accountSection
                 logoutSection
             }
@@ -90,6 +89,11 @@ struct PlusView: View {
     private var formationSection: some View {
         Section("Ma formation") {
             NavigationLink {
+                NotesView()
+            } label: {
+                rowLabel("Notes", detail: "Devoirs et moyennes de l'année, par matière", icon: "rosette")
+            }
+            NavigationLink {
                 AlternanceView()
             } label: {
                 rowLabel("Alternance", detail: "Jours au centre et en entreprise sur l'année", icon: "calendar")
@@ -104,28 +108,6 @@ struct PlusView: View {
             } label: {
                 rowLabel("Documents de liaison", detail: "Échanges entre le CFA, ton entreprise et toi", icon: "arrow.left.arrow.right")
             }
-        }
-    }
-
-    /// Fonctions prévues mais pas encore prêtes : visibles, grisées, non cliquables.
-    private var upcomingSection: some View {
-        Section {
-            HStack {
-                Label("Notes et bulletin", systemImage: "rosette")
-                Spacer()
-                Text("Bientôt")
-                    .font(.caption)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .overlay(Capsule().strokeBorder(.secondary))
-            }
-            .foregroundStyle(.secondary)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Notes et bulletin, bientôt disponible")
-        } header: {
-            Text("Bientôt disponible")
-        } footer: {
-            Text("Ces fonctions sont repérées sur NetYParéo mais pas encore testées : elles arrivent.")
         }
     }
 

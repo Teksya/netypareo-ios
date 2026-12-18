@@ -188,6 +188,31 @@ public enum DemoData {
         }
     }
 
+    public static let gradePeriods = [GradePeriod(code: 1, name: "1er Semestre"), GradePeriod(code: 2, name: "2ème Semestre"),
+                                      GradePeriod(code: -1, name: "Année scolaire")]
+
+    public static func notes(now: Date, period: Int = -1) -> [GradeSubject] {
+        // Second semestre pas encore commencé : relevé vide.
+        if period == 2 { return [] }
+        func grade(_ days: Int, _ teacher: String, _ type: String, _ theme: String, _ coef: String, _ value: String) -> Grade {
+            Grade(date: day(days, from: now), teacher: teacher, type: type, theme: theme, coefficient: coef, value: value)
+        }
+        return [
+            GradeSubject(name: "U3 - MATHEMATIQUES", grades: [
+                grade(-60, "M. MARTIN", "Evaluation écrite", "Suites numériques", "2", "14,50/20"),
+                grade(-20, "M. MARTIN", "Evaluation écrite", "Probabilités", "2", "11,00/20"),
+                grade(-1, "M. MARTIN", "Evaluation écrite", "Logique", "1", ""),
+            ], average: "12,75", groupAverage: "11,40", minAverage: "6,50", maxAverage: "17,25"),
+            GradeSubject(name: "U2 - ANGLAIS", grades: [
+                grade(-45, "Mme GARCIA", "Evaluation orale", "Job interview", "1", "16,00/20"),
+                grade(-12, "Mme GARCIA", "Evaluation écrite", "Compréhension écrite", "1", "Absent justifié"),
+            ], average: "16,00", groupAverage: "13,10", minAverage: "8,00", maxAverage: "18,50"),
+            GradeSubject(name: "U5 - SLAM", grades: [
+                grade(-30, "M. PETIT", "Travaux Pratiques", "Requêtes SQL", "3", "17,50/20"),
+            ], average: "17,50", groupAverage: "12,80", minAverage: "7,00", maxAverage: "19,00"),
+        ]
+    }
+
     /// Calendrier de l'année scolaire en cours (de septembre à début juillet).
     public static func alternance(now: Date) -> Alternance {
         let year = calendar.component(.year, from: now) - (calendar.component(.month, from: now) < 8 ? 1 : 0)

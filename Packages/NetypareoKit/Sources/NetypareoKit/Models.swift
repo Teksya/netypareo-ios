@@ -148,3 +148,29 @@ public struct Alternance: Hashable, Sendable {
 
     public func count(_ kind: DayKind) -> Int { days.values.filter { $0 == kind }.count }
 }
+
+/// Une note du relevé : `value` vaut « 15,50/20 », un motif d'absence, ou reste vide (devoir pas encore noté).
+public struct Grade: Hashable, Sendable {
+    public var date: Date?
+    public var teacher: String
+    public var type: String
+    public var theme: String
+    public var coefficient: String
+    public var value: String
+}
+
+/// Les notes d'une matière sur l'année, avec ses moyennes (vides si NetYParéo ne les donne pas).
+public struct GradeSubject: Hashable, Sendable {
+    public var name: String
+    public var grades: [Grade]
+    public var average: String
+    public var groupAverage: String
+    public var minAverage: String
+    public var maxAverage: String
+}
+
+/// Période d'évaluation (semestre, ou -1 pour l'année scolaire).
+public struct GradePeriod: Hashable, Sendable {
+    public var code: Int
+    public var name: String
+}
